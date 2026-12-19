@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>idea engine</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+  <style>
+    body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 15px; line-height: 1.6; color: #1a1a1a; }
+    .mermaid svg { max-width: 100%; }
+    [data-tab] { display: none; }
+    [data-tab].active { display: block; }
+
+    /* Sidebar */
+    #sidebar { width: 200px; flex-shrink: 0; transition: width 0.2s ease; overflow: hidden; }
+    #sidebar.collapsed { width: 52px; }
+    #sidebar.collapsed .nav-label { opacity: 0; pointer-events: none; width: 0; }
+
+    .nav-item { display: flex; align-items: center; gap: 8px; padding: 5px 10px; border-radius: 6px; font-size: 13px; cursor: pointer; color: #b0b7c3; transition: color .15s, background .15s; white-space: nowrap; width: 100%; text-align: left; background: none; border: none; }
+    .nav-item:hover { color: #374151; background: #f9fafb; }
+    .nav-item.active { color: #111827; font-weight: 500; background: #f4f4f5; }
+
+    /* Drag */
+    .drag-handle { cursor: grab; color: #d1d5db; user-select: none; }
+    .drag-handle:active { cursor: grabbing; }
+    .dragging { opacity: 0.35; }
+    .drag-over { outline: 2px solid #1a1a1a; outline-offset: 2px; }
+
+    /* Edit textarea */
+    .editable-problem { border: 1.5px solid transparent; border-radius: 8px; transition: border-color .15s; }
+    .editable-problem:focus-within { border-color: #e5e7eb; }
+
+    /* Home tabs — visibility managed by JS inline styles */
+
+    /* Home sidebar collapse */
+    #home-sidebar { width: 200px; transition: width 0.2s ease; overflow: hidden; flex-shrink: 0; }
+    #home-sidebar.collapsed { width: 52px; }
+    #home-sidebar .nav-label { white-space: nowrap; transition: opacity 0.1s; }
+    #home-sidebar.collapsed .nav-label { opacity: 0; pointer-events: none; width: 0; }
+
+    /* Dark mode */
+    html.dark body { background-color: #111; color: #e5e5e5; }
+    html.dark [class~="bg-white"]  { background-color: #111 !important; }
+    html.dark [class~="bg-gray-50"] { background-color: #1a1a1a !important; }
+    html.dark [class~="border-gray-100"] { border-color: #2a2a2a !important; }
+    html.dark [class~="border-gray-200"] { border-color: #333 !important; }
+    html.dark [class~="text-gray-900"], html.dark [class~="text-gray-800"] { color: #e5e5e5 !important; }
+    html.dark [class~="text-gray-700"] { color: #c5c5c5 !important; }
+    html.dark [class~="text-gray-500"] { color: #888 !important; }
+    html.dark [class~="text-gray-400"] { color: #666 !important; }
+    html.dark [class~="text-gray-300"] { color: #555 !important; }
+    html.dark textarea, html.dark input[type="text"], html.dark select { background-color: #111 !important; color: #e5e5e5 !important; border-color: #2a2a2a !important; color-scheme: dark; }
+    html.dark .nav-item { color: #666; }
+    html.dark .nav-item:hover { background: #1f1f1f; color: #ccc; }
+    html.dark .nav-item.active { background: #222; color: #f0f0f0; }
+    html.dark .board-card { background-color: #1a1a1a !important; border-color: #2a2a2a !important; }
+    html.dark .editable-problem { background-color: #1a1a1a !important; }
+    html.dark .editable-problem:focus-within { border-color: #333 !important; }
+    html.dark [class~="border-l-2"] { border-color: #2a2a2a !important; }
+  </style>
+</head>
+<body class="bg-white min-h-screen flex">
+
+  {% if not report %}
+
+  <!-- ── HOME ── -->
+  <div class="flex flex-col min-h-screen w-full">
+
+    <!-- Logo — full-width header, nothing else here -->
+    <div class="px-6 py-5 shrink-0">
+      <a href="/plan" class="text-sm font-semibold tracking-tight">idea engine</a>
+    </div>
+
+    <!-- Below logo: sidebar + content -->
+    <div class="flex flex-1 min-h-0 border-t border-gray-100">
+
+    <!-- Home sidebar -->
+    <aside id="home-sidebar" class="border-r border-gray-100 flex flex-col shrink-0">
+      <div class="flex flex-col gap-0.5 px-2 py-3 flex-1">
+        <!-- Toggle -->
+        <button onclick="toggleHomeSidebar()" class="nav-item mb-2" title="toggle sidebar">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" class="shrink-0">
+            <line x1="2" y1="4" x2="14" y2="4"/><line x1="2" y1="8" x2="14" y2="8"/><line x1="2" y1="12" x2="14" y2="12"/>
+          </svg>
+        </button>
+        <nav class="flex flex-col gap-1">
+          <!-- New -->
+          <button onclick="homeTab('new')" id="hnav-new" class="nav-item active">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" class="shrink-0">
+              <line x1="8" y1="3" x2="8" y2="13"/><line x1="3" y1="8" x2="13" y2="8"/>
+            </svg>
+            <span class="nav-label">new</span>
+          </button>
+          <!-- Ideas -->
+          <button onclick="homeTab('ideas')" id="hnav-ideas" class="nav-item">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="shrink-0">
+              <path d="M9 18h6M10 22h4M12 2a7 7 0 0 1 7 7c0 2.5-1.3 4.7-3.3 6L14 17H10l-1.7-2C6.3 13.7 5 11.5 5 9a7 7 0 0 1 7-7z"/>
+            </svg>
+            <span class="nav-label">ideas</span>
+          </button>
+          <!-- Board -->
+          <button onclick="homeTab('board')" id="hnav-board" class="nav-item">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" class="shrink-0">
+              <rect x="2" y="2" width="4" height="12" rx="1"/><rect x="8" y="2" width="4" height="8" rx="1"/>
+            </svg>
+            <span class="nav-label">board</span>
+          </button>
+        </nav>
+        <!-- Theme toggle — bottom of sidebar -->
+        <div class="mt-auto pt-4">
+          <button onclick="toggleDarkMode()" id="theme-btn" class="nav-item" title="toggle theme">
+            <!-- Moon (shown in light mode) -->
+            <svg id="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="shrink-0">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+            </svg>
+            <!-- Sun (shown in dark mode) -->
+            <svg id="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" style="display:none">
+              <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+            </svg>
+            <span class="nav-label" id="theme-label">dark</span>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Home main -->
+    <div class="flex-1 min-w-0">
+
+      <!-- ── NEW ── -->
+      <div data-htab="new" class="active px-10 py-10 flex flex-col h-full">
+        <form action="/plan" method="POST" id="plan-form" class="flex flex-col h-full">
+          <textarea name="problem" required autofocus
+                    placeholder="describe the problem..."
+                    class="w-full text-base bg-transparent placeholder:text-gray-300
+                           focus:outline-none resize-none flex-1 mb-8"
+                    style="min-height: 45vh"></textarea>
+          <div class="flex items-center gap-2 justify-end">
+            <select name="model"
+                    class="text-xs text-gray-600 border border-gray-200 rounded-lg px-3 py-1.5
+                           bg-white focus:outline-none focus:border-gray-400 cursor-pointer appearance-none
+                           hover:border-gray-400 transition-colors">
+              {% for id, m in models.items() %}
+              <option value="{{ id }}" {{ 'selected' if id == default_model }}>{{ m.label }}</option>
+              {% endfor %}
+            </select>
+            <button type="submit"
+                    class="text-xs text-gray-600 border border-gray-200 px-3 py-1.5 rounded-lg
+                           hover:border-gray-400 hover:text-gray-900 transition-colors disabled:opacity-40">
+              analyse
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- ── IDEAS ── -->
+      <div data-htab="ideas" class="px-10 py-10">
+        {% if reports %}
+        <ul class="space-y-6 max-w-xl">
+          {% for r in reports %}
+          <li>
+            <a href="/plan/{{ r.id }}" class="block group">
+              <div class="flex items-center gap-2 mb-1">
+                <p class="text-xs text-gray-400">{{ r.created_at.strftime('%d %b %Y · %H:%M') }}</p>
+                {% if r.status %}<span class="text-xs text-gray-400 border border-gray-200 rounded px-1.5 py-0.5">{{ r.status }}</span>{% endif %}
+              </div>
+              <p class="text-sm font-medium text-gray-900 group-hover:underline underline-offset-2">
+                {{ r.problem[:80] }}{% if r.problem|length > 80 %}…{% endif %}
+              </p>
+              {% if r.section_solution %}
+              <p class="text-sm text-gray-500 mt-0.5">
+                {{ r.section_solution[:120] }}{% if r.section_solution|length > 120 %}…{% endif %}
+              </p>
+              {% endif %}
+            </a>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="text-sm text-gray-400">no ideas yet. <button onclick="homeTab('new')" class="underline">add one</button>.</p>
+        {% endif %}
+      </div>
+
+      <!-- ── BOARD ── -->
+      <div data-htab="board" class="px-6 py-10 overflow-x-auto">
+        <div class="flex gap-4" style="min-width: max-content">
+          {% for s in statuses %}
+          <div class="flex flex-col" style="width:200px">
+            <p class="text-xs font-semibold uppercase tracking-widest text-gray-400 mb-3 px-1">{{ s }}</p>
+            <div class="board-lane flex-1 rounded-xl bg-gray-50 p-2 space-y-2 min-h-24"
+                 data-status="{{ s }}"
+                 ondragover="boardOver(event)"
+                 ondrop="boardDrop(event)"
+                 ondragleave="boardLeave(event)">
+              {% for r in reports if r.status == s or (not r.status and s == 'design') %}
+              <div class="board-card bg-white border border-gray-100 rounded-lg p-3 cursor-grab select-none"
+                   draggable="true" data-id="{{ r.id }}"
+                   ondragstart="boardStart(event)">
+                <p class="text-xs text-gray-700 leading-snug">
+                  {{ r.problem[:70] }}{% if r.problem|length > 70 %}…{% endif %}
+                </p>
+                <p class="text-xs text-gray-400 mt-1">{{ r.created_at.strftime('%d %b') }}</p>
+              </div>
+              {% endfor %}
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+
+    </div>
+    </div><!-- end below-logo flex row -->
+  </div>
+
+  {% else %}
+
+  <!-- ── REPORT ── -->
+  <div class="flex flex-col min-h-screen w-full">
+
+    <!-- Logo — full-width header -->
+    <div class="px-6 py-5 shrink-0">
+      <a href="/plan" class="text-sm font-semibold tracking-tight">idea engine</a>
+    </div>
+
+    <!-- Below logo: sidebar + content -->
+    <div class="flex flex-1 min-h-0 border-t border-gray-100">
+
+    <!-- Left sidebar -->
+    <aside id="sidebar" class="border-r border-gray-100 flex flex-col shrink-0">
+      <div class="flex flex-col gap-0.5 px-2 py-3">
+
+        <button onclick="toggleSidebar()" class="nav-item mb-2" title="toggle sidebar">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" class="shrink-0">
+            <line x1="2" y1="4" x2="14" y2="4"/><line x1="2" y1="8" x2="14" y2="8"/><line x1="2" y1="12" x2="14" y2="12"/>
+          </svg>
+        </button>
+
+        <button onclick="showTab('idea')" id="nav-idea" class="nav-item active">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" class="shrink-0">
+            <rect x="3" y="1.5" width="10" height="13" rx="1.5"/>
+            <line x1="5.5" y1="5" x2="10.5" y2="5"/>
+            <line x1="5.5" y1="7.5" x2="10.5" y2="7.5"/>
+            <line x1="5.5" y1="10" x2="8.5" y2="10"/>
+          </svg>
+          <span class="nav-label">idea</span>
+        </button>
+
+        <button onclick="showTab('history')" id="nav-history" class="nav-item">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" class="shrink-0">
+            <circle cx="8" cy="8" r="6"/>
+            <polyline points="8,5 8,8.5 10.5,10.5"/>
+          </svg>
+          <span class="nav-label">history</span>
+        </button>
+
+        <button onclick="showTab('settings')" id="nav-settings" class="nav-item">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" class="shrink-0">
+            <line x1="2" y1="4" x2="14" y2="4"/>
+            <circle cx="5" cy="4" r="1.5" fill="white" stroke="currentColor" stroke-width="1.5"/>
+            <line x1="2" y1="9" x2="14" y2="9"/>
+            <circle cx="10" cy="9" r="1.5" fill="white" stroke="currentColor" stroke-width="1.5"/>
+            <line x1="2" y1="14" x2="14" y2="14"/>
+            <circle cx="6" cy="14" r="1.5" fill="white" stroke="currentColor" stroke-width="1.5"/>
+          </svg>
+          <span class="nav-label">settings</span>
+        </button>
+
+      </div>
+    </aside>
+
+  <!-- Main -->
+  <div class="flex-1 min-w-0 px-10 py-10" style="max-width:680px">
+
+    <!-- ── IDEA TAB ── -->
+    <div data-tab="idea" class="active">
+
+      <!-- Editable problem card -->
+      <div class="editable-problem bg-gray-50 rounded-xl px-5 py-4 mb-10">
+        <form action="/plan/{{ report.id }}/update" method="POST" id="edit-form">
+          <textarea name="problem" rows="3" id="problem-input"
+                    class="w-full text-sm text-gray-900 leading-relaxed bg-transparent focus:outline-none resize-none"
+                    >{{ report.problem | trim }}</textarea>
+          <div class="flex items-center justify-between mt-3 pt-3 border-t border-gray-200">
+            <p class="text-xs text-gray-400">
+              {{ report.created_at.strftime('%d %b %Y · %H:%M') }}
+              {% if report.updated_at %} · updated {{ report.updated_at.strftime('%d %b %Y · %H:%M') }}{% endif %}
+            </p>
+            <div class="flex items-center gap-3">
+              <select name="model" class="text-xs text-gray-400 bg-transparent focus:outline-none cursor-pointer hover:text-gray-900">
+                {% for id, m in models.items() %}
+                <option value="{{ id }}" {{ 'selected' if id == default_model }}>{{ m.label }}</option>
+                {% endfor %}
+              </select>
+              <button type="submit" id="regen-btn"
+                      class="text-xs font-medium text-gray-500 hover:text-gray-900 disabled:opacity-40 transition-colors">
+                reanalyse →
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+
+      <!-- Sections in stored order -->
+      <div class="space-y-8">
+        {% for key in section_order %}
+
+        {% if key == 'solution' and report.section_solution %}
+        <div>
+          <p class="text-xs text-gray-400 mb-2">solution</p>
+          <p class="text-sm leading-relaxed text-gray-800">{{ report.section_solution }}</p>
+        </div><hr class="border-gray-100">
+
+        {% elif key == 'arch' %}
+        <div>
+          <p class="text-xs text-gray-400 mb-2">how it works</p>
+          {% if report.section_arch_nontechnical %}
+          <div class="text-sm leading-relaxed text-gray-800 whitespace-pre-line mb-4">{{ report.section_arch_nontechnical }}</div>
+          {% endif %}
+          {% if report.section_arch_technical %}
+          <div class="overflow-x-auto border border-gray-100 rounded-lg p-4 mermaid-container">
+            <div class="mermaid">{{ report.section_arch_technical }}</div>
+          </div>
+          {% endif %}
+        </div><hr class="border-gray-100">
+
+        {% elif key == 'market_demand' and report.section_market_demand %}
+        <div>
+          <p class="text-xs text-gray-400 mb-2">market demand</p>
+          <p class="text-sm leading-relaxed text-gray-800">{{ report.section_market_demand }}</p>
+        </div><hr class="border-gray-100">
+
+        {% elif key == 'sales_strategy' and report.section_sales_strategy %}
+        <div>
+          <p class="text-xs text-gray-400 mb-2">sales</p>
+          <p class="text-sm leading-relaxed text-gray-800">{{ report.section_sales_strategy }}</p>
+        </div><hr class="border-gray-100">
+
+        {% elif key == 'revenue_model' and report.section_revenue_model %}
+        <div>
+          <p class="text-xs text-gray-400 mb-2">revenue</p>
+          <p class="text-sm leading-relaxed text-gray-800">{{ report.section_revenue_model }}</p>
+        </div><hr class="border-gray-100">
+
+        {% elif key == 'timeline' and report.section_timeline %}
+        <div>
+          <p class="text-xs text-gray-400 mb-2">timeline</p>
+          <div class="text-sm leading-relaxed text-gray-800 whitespace-pre-line">{{ report.section_timeline }}</div>
+        </div><hr class="border-gray-100">
+
+        {% elif key == 'learning' and report.section_learning %}
+        <div>
+          <p class="text-xs text-gray-400 mb-2">what you'll learn</p>
+          <p class="text-sm leading-relaxed text-gray-800">{{ report.section_learning }}</p>
+        </div><hr class="border-gray-100">
+
+        {% elif key == 'impact' and report.section_impact %}
+        <div>
+          <p class="text-xs text-gray-400 mb-2">impact</p>
+          <p class="text-sm leading-relaxed text-gray-800">{{ report.section_impact }}</p>
+        </div>
+
+        {% endif %}
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- ── HISTORY TAB ── -->
+    <div data-tab="history">
+      {% if history %}
+      <ul class="space-y-6">
+        {% for h in history %}
+        <li class="border-l-2 border-gray-100 pl-4">
+          <div class="flex items-center gap-3 mb-1">
+            <span class="text-xs font-semibold text-gray-700 uppercase tracking-wide">{{ h.action }}</span>
+            <span class="text-xs text-gray-400">{{ h.occurred_at.strftime('%d %b %Y · %H:%M') }}</span>
+          </div>
+          <p class="text-sm text-gray-700 leading-relaxed mb-2">{{ h.problem }}</p>
+          <div class="flex items-center gap-2 text-xs text-gray-400 flex-wrap">
+            <span class="font-medium text-gray-500">{{ models[h.model].label if h.model and h.model in models else (h.model or '—') }}</span>
+            <span>·</span>
+            <span>{{ h.input_tokens or '—' }} in / {{ h.output_tokens or '—' }} out</span>
+            <span>·</span>
+            <span class="font-medium text-gray-600">{{ '$' + '%.4f'|format(h.cost_usd) if h.cost_usd else '—' }}</span>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% set total_cost = history | selectattr('cost_usd') | map(attribute='cost_usd') | sum %}
+      {% if total_cost %}
+      <div class="mt-8 pt-4 border-t border-gray-100 flex items-center justify-between">
+        <span class="text-xs text-gray-400">total ({{ history | length }} call{{ 's' if history | length != 1 }})</span>
+        <span class="text-sm font-semibold">${{ "%.4f"|format(total_cost) }}</span>
+      </div>
+      {% endif %}
+      {% else %}
+      <p class="text-sm text-gray-400">no history yet.</p>
+      {% endif %}
+    </div>
+
+    <!-- ── SETTINGS TAB ── -->
+    <div data-tab="settings">
+      <form action="/plan/{{ report.id }}/settings" method="POST" id="settings-form">
+        <input type="hidden" name="section_order" id="section-order-input">
+
+        <!-- Status -->
+        <div class="mb-10">
+          <p class="text-xs text-gray-400 mb-3">status</p>
+          <div class="flex flex-wrap gap-2">
+            {% for s in statuses %}
+            <label class="cursor-pointer">
+              <input type="radio" name="status" value="{{ s }}" class="sr-only"
+                     {{ 'checked' if report.status == s or (not report.status and s == 'design') }}>
+              <span class="pill text-xs px-3 py-1.5 rounded-full border transition-colors select-none cursor-pointer
+                           {{ 'border-gray-900 text-gray-900 font-semibold bg-gray-50' if report.status == s or (not report.status and s == 'design') else 'border-gray-200 text-gray-500 hover:border-gray-400' }}">
+                {{ s }}
+              </span>
+            </label>
+            {% endfor %}
+          </div>
+        </div>
+
+        <!-- Section order -->
+        <div class="mb-10">
+          <p class="text-xs text-gray-400 mb-3">section order <span class="text-gray-300">drag to reorder</span></p>
+          <ul id="section-list" class="space-y-2">
+            {% for key in section_order %}
+            {% if key in section_labels %}
+            <li class="flex items-center gap-3 px-3 py-2.5 border border-gray-100 rounded-lg bg-white select-none"
+                draggable="true" data-section="{{ key }}"
+                ondragstart="dragStart(event)" ondragover="dragOver(event)"
+                ondrop="drop(event)" ondragleave="dragLeave(event)">
+              <span class="drag-handle">
+                <svg width="12" height="16" viewBox="0 0 12 16" fill="currentColor">
+                  <circle cx="4" cy="4" r="1.2"/><circle cx="8" cy="4" r="1.2"/>
+                  <circle cx="4" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/>
+                  <circle cx="4" cy="12" r="1.2"/><circle cx="8" cy="12" r="1.2"/>
+                </svg>
+              </span>
+              <span class="text-sm text-gray-700">{{ section_labels[key] }}</span>
+            </li>
+            {% endif %}
+            {% endfor %}
+          </ul>
+        </div>
+
+        <button type="submit"
+                class="text-sm font-medium border border-gray-900 px-5 py-2 rounded
+                       hover:bg-gray-900 hover:text-white transition-colors">
+          save settings
+        </button>
+      </form>
+
+      <!-- Delete -->
+      <div class="mt-14 pt-8 border-t border-gray-100">
+        <p class="text-xs text-gray-400 mb-3">danger zone</p>
+        <div id="delete-confirm" class="hidden">
+          <p class="text-sm text-gray-600 mb-4">this will permanently delete this idea and all its history. are you sure?</p>
+          <form action="/plan/{{ report.id }}/delete" method="POST" class="inline">
+            <button type="submit" class="text-sm font-medium text-white bg-red-500 hover:bg-red-600 px-4 py-2 rounded transition-colors mr-2">
+              yes, delete
+            </button>
+          </form>
+          <button onclick="document.getElementById('delete-confirm').classList.add('hidden');document.getElementById('delete-btn').classList.remove('hidden')"
+                  class="text-sm text-gray-400 hover:text-gray-900">cancel</button>
+        </div>
+        <button id="delete-btn"
+                onclick="document.getElementById('delete-confirm').classList.remove('hidden');this.classList.add('hidden')"
+                class="text-sm text-red-400 hover:text-red-600 transition-colors">
+          delete this idea
+        </button>
+      </div>
+    </div>
+
+  </div>
+    </div><!-- end below-logo flex row -->
+  </div><!-- end report flex col -->
+  {% endif %}
+
+  <script>
+    // Mermaid — manual init so we control when it renders
+    mermaid.initialize({ startOnLoad: false, theme: 'neutral', fontFamily: 'ui-sans-serif, system-ui, sans-serif' });
+
+    function renderMermaid() {
+      mermaid.run({ querySelector: '.mermaid' });
+    }
+
+    // ── Tab switching ──
+    function showTab(name) {
+      document.querySelectorAll('[data-tab]').forEach(el => el.classList.remove('active'));
+      document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+      const tab = document.querySelector(`[data-tab="${name}"]`);
+      if (tab) tab.classList.add('active');
+      const nav = document.getElementById(`nav-${name}`);
+      if (nav) nav.classList.add('active');
+      location.hash = name;
+      if (name === 'idea') setTimeout(renderMermaid, 50);
+    }
+
+    // Restore tab from hash, then render
+    const hash = location.hash.replace('#', '');
+    if (['idea', 'history', 'settings'].includes(hash)) {
+      showTab(hash);
+    } else {
+      renderMermaid();
+    }
+
+    // ── Form states ──
+    document.querySelectorAll('form').forEach(form => {
+      form.addEventListener('submit', () => {
+        const btn = form.querySelector('button[type="submit"]');
+        if (!btn) return;
+        if (btn.id === 'regen-btn') btn.textContent = 'reanalysing…';
+        else if (form.id === 'plan-form') btn.textContent = 'analysing…';
+        else btn.textContent = 'saving…';
+        btn.disabled = true;
+      });
+    });
+
+    // ── Auto-resize textarea ──
+    const ta = document.getElementById('problem-input');
+    if (ta) {
+      ta.style.height = ta.scrollHeight + 'px';
+      ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; });
+    }
+
+    // ── Status pill highlight ──
+    document.querySelectorAll('input[name="status"]').forEach(input => {
+      input.addEventListener('change', () => {
+        document.querySelectorAll('.pill').forEach(p => {
+          p.classList.remove('border-gray-900', 'text-gray-900', 'font-semibold', 'bg-gray-50');
+          p.classList.add('border-gray-200', 'text-gray-500');
+        });
+        const pill = input.nextElementSibling;
+        pill.classList.add('border-gray-900', 'text-gray-900', 'font-semibold', 'bg-gray-50');
+        pill.classList.remove('border-gray-200', 'text-gray-500');
+      });
+    });
+
+    // ── Drag-to-reorder ──
+    let dragSrc = null;
+    function dragStart(e) { dragSrc = e.currentTarget; e.dataTransfer.effectAllowed = 'move'; dragSrc.classList.add('dragging'); }
+    function dragOver(e) { e.preventDefault(); if (e.currentTarget !== dragSrc) e.currentTarget.classList.add('drag-over'); }
+    function dragLeave(e) { e.currentTarget.classList.remove('drag-over'); }
+    function drop(e) {
+      e.preventDefault();
+      e.currentTarget.classList.remove('drag-over');
+      if (dragSrc && dragSrc !== e.currentTarget) {
+        const items = [...e.currentTarget.parentNode.children];
+        items.indexOf(dragSrc) < items.indexOf(e.currentTarget)
+          ? e.currentTarget.after(dragSrc) : e.currentTarget.before(dragSrc);
+        updateOrderInput();
+      }
+      if (dragSrc) { dragSrc.classList.remove('dragging'); dragSrc = null; }
+    }
+    document.addEventListener('dragend', () => {
+      if (dragSrc) dragSrc.classList.remove('dragging');
+      document.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
+    });
+    function updateOrderInput() {
+      const order = [...document.querySelectorAll('#section-list [data-section]')].map(el => el.dataset.section);
+      const inp = document.getElementById('section-order-input');
+      if (inp) inp.value = JSON.stringify(order);
+    }
+    updateOrderInput();
+
+    // ── Report sidebar toggle ──
+    const reportSidebar = document.getElementById('sidebar');
+    if (reportSidebar) {
+      if (localStorage.getItem('sidebar-collapsed') === '1') reportSidebar.classList.add('collapsed');
+    }
+    function toggleSidebar() {
+      if (!reportSidebar) return;
+      reportSidebar.classList.toggle('collapsed');
+      localStorage.setItem('sidebar-collapsed', reportSidebar.classList.contains('collapsed') ? '1' : '0');
+    }
+
+    // ── Dark mode ──
+    function applyTheme(dark) {
+      document.documentElement.classList.toggle('dark', dark);
+      const moon = document.getElementById('icon-moon');
+      const sun  = document.getElementById('icon-sun');
+      const lbl  = document.getElementById('theme-label');
+      if (moon) moon.style.display = dark ? 'none' : '';
+      if (sun)  sun.style.display  = dark ? '' : 'none';
+      if (lbl)  lbl.textContent    = dark ? 'light' : 'dark';
+    }
+    function toggleDarkMode() {
+      const isDark = !document.documentElement.classList.contains('dark');
+      localStorage.setItem('theme', isDark ? 'dark' : 'light');
+      applyTheme(isDark);
+    }
+    applyTheme(localStorage.getItem('theme') !== 'light');
+
+    // ── Home sidebar toggle ──
+    const homeSidebar = document.getElementById('home-sidebar');
+    if (homeSidebar) {
+      if (localStorage.getItem('home-sidebar-collapsed') === '1') homeSidebar.classList.add('collapsed');
+    }
+    function toggleHomeSidebar() {
+      if (!homeSidebar) return;
+      homeSidebar.classList.toggle('collapsed');
+      localStorage.setItem('home-sidebar-collapsed', homeSidebar.classList.contains('collapsed') ? '1' : '0');
+    }
+
+    // ── Home tab switching ──
+    // Use inline styles so Tailwind CDN injection order doesn't interfere
+    document.querySelectorAll('[data-htab]').forEach(el => {
+      el.style.display = el.classList.contains('active') ? '' : 'none';
+    });
+    function homeTab(name) {
+      document.querySelectorAll('[data-htab]').forEach(el => { el.classList.remove('active'); el.style.display = 'none'; });
+      document.querySelectorAll('[id^="hnav-"]').forEach(el => el.classList.remove('active'));
+      const tab = document.querySelector(`[data-htab="${name}"]`);
+      if (tab) { tab.classList.add('active'); tab.style.display = ''; }
+      const nav = document.getElementById(`hnav-${name}`);
+      if (nav) nav.classList.add('active');
+      location.hash = name;
+    }
+    const homeHash = location.hash.replace('#', '');
+    if (['new', 'ideas', 'board'].includes(homeHash)) homeTab(homeHash);
+
+    // ── Board drag-drop ──
+    let boardDragSrc = null;
+    function boardStart(e) {
+      boardDragSrc = e.currentTarget;
+      e.dataTransfer.effectAllowed = 'move';
+      boardDragSrc.classList.add('opacity-50');
+    }
+    function boardOver(e) {
+      e.preventDefault();
+      e.currentTarget.classList.add('bg-gray-100');
+    }
+    function boardLeave(e) {
+      e.currentTarget.classList.remove('bg-gray-100');
+    }
+    async function boardDrop(e) {
+      e.preventDefault();
+      const lane = e.currentTarget;
+      lane.classList.remove('bg-gray-100');
+      if (!boardDragSrc) return;
+      const status = lane.dataset.status;
+      const id = boardDragSrc.dataset.id;
+      lane.appendChild(boardDragSrc);
+      boardDragSrc.classList.remove('opacity-50');
+      const src = boardDragSrc;
+      boardDragSrc = null;
+      await fetch(`/plan/${id}/status`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: `status=${encodeURIComponent(status)}`
+      });
+    }
+    document.addEventListener('dragend', () => {
+      if (boardDragSrc) boardDragSrc.classList.remove('opacity-50');
+      boardDragSrc = null;
+      document.querySelectorAll('.board-lane').forEach(el => el.classList.remove('bg-gray-100'));
+    });
+  </script>
+</body>
+</html>

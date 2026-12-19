@@ -1,0 +1,20 @@
+sources:
+  - name: Ask HN
+    type: hn
+    query: ""          # empty = latest Ask HN posts
+    limit: 50
+
+  - name: r/smallbusiness
+    type: reddit
+    subreddit: smallbusiness
+    limit: 50
+
+  - name: r/Entrepreneur
+    type: reddit
+    subreddit: Entrepreneur
+    limit: 50
+
+  - name: Indie Hackers (RSS)
+    type: rss
+    url: https://www.indiehackers.com/feed.xml
+    limit: 30
